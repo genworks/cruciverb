@@ -1,0 +1,89 @@
+# Copyright (C) 2026 Genworks International
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.  Distributed WITHOUT
+# ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+# Draft GitLab CI for genworks/cruciverb (disabled until deployment tokens are configured).
+
+workflow:
+  rules:
+    - when: never
+
+stages:
+  - cold-load
+  - deploy
+
+variables:
+  GIT_DEPTH: "1"
+  DEMOS_REF: "3b4d5acfbb14ecf12de2dbcdead43627553c393a"
+  MONOCLE_REF: "1723fd9377d9ac7a6f15498b4e925a4b413f1f96"
+
+.fetch-lab: &fetch-lab
+  - rm -rf /tmp/cruciverb && cp -r "$CI_PROJECT_DIR" /tmp/cruciverb
+  - rm -rf /tmp/demos && mkdir /tmp/demos
+  - >-
+    curl -fsSL "https://github.com/genworks/demos/archive/$DEMOS_REF.tar.gz"
+    | tar xz --strip-components=1 -C /tmp/demos
+  - rm -rf /tmp/monocle && mkdir /tmp/monocle
+  - >-
+    curl -fsSL "https://gitlab.common-lisp.net/clo/monocle/-/archive/$MONOCLE_REF/monocle-$MONOCLE_REF.tar.gz"
+    | tar xz --strip-components=1 -C /tmp/monocle
+
+cold-load:
+  stage: cold-load
+  image: genworks/gendl:devo-ccl
+  tags:
+    - amd64-docker
+  script:
+    - *fetch-lab
+    - cd /opt/gendl
+    - >-
+      CRUCIVERB_DIR=/tmp/cruciverb DEMOS_DIR=/tmp/demos MONOCLE_DIR=/tmp/monocle
+      ./gdl/program/gdl-ccl -n -b --load /tmp/cruciverb/ci/cold-load.lisp
+
+deploy-devo:
+  stage: deploy
+  image: genworks/gendl:devo-ccl
+  tags:
+    - amd64-docker
+  needs: [cold-load]
+  environment:
+    name: crossword-devo
+    url: https://crossword-devo.gen.works/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "devo"
+  script:
+    - *fetch-lab
+    - cd /opt/gendl
+    - >-
+      ./gdl/program/gdl-ccl -n -b
+      --load /tmp/cruciverb/build/handover.lisp
+      --eval "(cruciverb-build:write-handover \"/tmp/cruciverb.lisp\" :root #p\"/tmp/cruciverb/\" :commit \"$CI_COMMIT_SHA\")"
+      --eval '(quit)'
+    - cp "$PL_DEPLOY_TOKEN" /tmp/pl-token && chmod 600 /tmp/pl-token
+    - /tmp/demos/prompt-lab/cli/pl-deploy --open --token-file /tmp/pl-token crossword-devo /tmp/cruciverb.lisp
+
+deploy-release:
+  stage: deploy
+  image: genworks/gendl:devo-ccl
+  tags:
+    - amd64-docker
+  needs: [cold-load]
+  environment:
+    name: crossword
+    url: https://crossword.gen.works/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - *fetch-lab
+    - cd /opt/gendl
+    - >-
+      ./gdl/program/gdl-ccl -n -b
+      --load /tmp/cruciverb/build/handover.lisp
+      --eval "(cruciverb-build:write-handover \"/tmp/cruciverb.lisp\" :root #p\"/tmp/cruciverb/\" :commit \"$CI_COMMIT_SHA\")"
+      --eval '(quit)'
+    - cp "$PL_DEPLOY_TOKEN" /tmp/pl-token && chmod 600 /tmp/pl-token
+    - /tmp/demos/prompt-lab/cli/pl-deploy --open --token-file /tmp/pl-token crossword /tmp/cruciverb.lisp
