@@ -1949,15 +1949,21 @@ html, body {
                                                (lambda ()
                                                  (let* ((sz (parse-int (ps:chain ($ "cv-gen-size") value) 10))
                                                         (cs (ps:chain ($ "cv-gen-clues") value))
-                                                        (raw-sd (ps:chain ($ "cv-gen-seed") value))
-                                                        (sd (if (and raw-sd (> (ps:chain raw-sd length) 0))
-                                                                (parse-int raw-sd 10)
-                                                                (+ 1 (ps:chain -math (floor (* (ps:chain -math (random)) 899999)))))))
-                                                   (request-generate (ps:create :mode "themed"
-                                                                                :theme selected-theme
-                                                                                :size sz
-                                                                                :clues cs
-                                                                                :seed sd))))))
+                                                        (raw-sd (ps:chain ($ "cv-gen-seed") value)))
+                                                   ;; no seed typed: the server picks one, and
+                                                   ;; may hand over a puzzle it made earlier
+                                                   (request-generate
+                                                    (if (and raw-sd (> (ps:chain raw-sd length) 0))
+                                                        (ps:create :mode "themed"
+                                                                   :theme selected-theme
+                                                                   :size sz
+                                                                   :clues cs
+                                                                   :seed (parse-int raw-sd 10))
+                                                        (ps:create :mode "themed"
+                                                                   :theme selected-theme
+                                                                   :size sz
+                                                                   :clues cs
+                                                                   :random t)))))))
                 (ps:chain ($ "cv-custom-submit") (add-event-listener
                                                   "click"
                                                   (lambda ()

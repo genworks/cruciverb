@@ -7,28 +7,148 @@
 ;;;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
 ;;; source/app.lisp -- Prompt Lab web-app seam for Cruciverb.
-;;; Stateless puzzle generation with per-UTC-day daily caching and client localStorage state.
+;;; Puzzle generation, a small pool of ready puzzles and the dailies kept per
+;;; UTC day; the player's own state stays in the browser (localStorage).
 
 (in-package :cruciverb)
 
-(defvar *cv-daily-cache* nil
-  "Cached (date-str . bootstrap-json-string) for zero-latency initial page loads.")
+;;; ---------------- Ready-made puzzles ----------------
+;;;
+;;; A visitor who asks for a new themed puzzle without naming a seed is handed
+;;; one made earlier, from a pool that keeps a few for each theme and size.
+;;; Each carries the seed it was made from, so its share link builds it again.
+;;; What is taken is made again on a thread of the pool's own, after the reply:
+;;; one thread at a time, started when there is work and gone when there is
+;;; none, so nothing runs while nobody visits.  The same thread makes
+;;; tomorrow's dailies the day before, so the first visitor after midnight (UTC)
+;;; finds them made.  Memory is bounded: *cv-pool-cap* puzzles for each of the
+;;; 36 themes and sizes, and two days of dailies.  Nothing is made at load
+;;; time: a page view asks for tomorrow's dailies and the picker's first
+;;; choice, and every other theme and size is filled when first asked for.
+
+(defparameter *cv-pool-cap* 2
+  "Ready puzzles kept for each theme and size.")
+
+(defparameter *cv-pool-background?* t
+  "True: what is taken from the pool is made again on the pool's own thread.
+Nil: the work waits in the pool's queue until cv-pool-work! is called.")
+
+(defstruct (cv-pool (:constructor make-cv-pool ()))
+  (lock (bt2:make-lock :name "cruciverb pool"))
+  (ready (make-hash-table :test #'equal)) ; (theme-id . size) -> puzzles, standard clues
+  (wanted nil)                            ; jobs, oldest first: keys, and (:daily date)
+  (worker nil)                            ; the thread working through WANTED, while one does
+  (seeds (make-random-state t))           ; whence the seeds the server picks
+  (dailies nil))                          ; (date . bootstrap json), the newest two
+
+(defparameter *cv-pool* (make-cv-pool)
+  "The ready puzzles and the dailies.  Made anew whenever this file is loaded,
+so nothing an earlier build made is served by a later one: a thread still at
+work for an earlier pool finishes into that pool, not this one.")
+
+(defun cv-pool-key (theme-id size)
+  "The pool's key for THEME-ID and SIZE, read as the generator reads them."
+  (cons (getf (cv-find-theme theme-id) :id)
+        (cond ((<= size 5) 5) ((<= size 9) 9) (t 11))))
+
+(defun cv-pool-seed (pool)
+  "A fresh seed, from the range the page picks from: 1 to 899999."
+  (bt2:with-lock-held ((cv-pool-lock pool))
+    (1+ (random 899999 (cv-pool-seeds pool)))))
+
+(defun cv-pool-done? (pool job)
+  "True when JOB is done already.  Called holding POOL's lock."
+  (if (eq (first job) :daily)
+      (assoc (second job) (cv-pool-dailies pool) :test #'string=)
+      (>= (length (gethash job (cv-pool-ready pool))) *cv-pool-cap*)))
+
+(defun cv-pool-queue! (pool job)
+  "Put JOB at the back of POOL's queue unless it is done or queued.  Called
+holding POOL's lock."
+  (unless (or (cv-pool-done? pool job)
+              (member job (cv-pool-wanted pool) :test #'equal))
+    (setf (cv-pool-wanted pool) (append (cv-pool-wanted pool) (list job)))))
+
+(defun cv-pool-want! (pool job)
+  "Ask POOL for JOB: a key (one more ready puzzle) or (:daily DATE).  Starts the
+pool's thread when there is work and no thread alive to do it."
+  (bt2:with-lock-held ((cv-pool-lock pool))
+    (cv-pool-queue! pool job)
+    (let ((worker (cv-pool-worker pool)))
+      (when (and *cv-pool-background?* (cv-pool-wanted pool)
+                 (not (and worker (bt2:thread-alive-p worker))))
+        (setf (cv-pool-worker pool)
+              (bt2:make-thread (lambda () (cv-pool-work! pool)) :name "cruciverb pool"))))))
+
+(defun cv-pool-work! (pool)
+  "Work through POOL's queue to its end, a job at a time; a job that fails is
+dropped.  The pool's thread runs this, and returns when the queue is empty."
+  (loop
+    (let ((job (bt2:with-lock-held ((cv-pool-lock pool))
+                 (or (pop (cv-pool-wanted pool))
+                     (setf (cv-pool-worker pool) nil)))))
+      (unless job (return))
+      (handler-case (cv-pool-do! pool job)
+        (serious-condition () nil)))))
+
+(defun cv-pool-do! (pool job)
+  "Do JOB: a daily's bootstrap made, or one more puzzle for a key, which goes
+to the back of the queue again while it has fewer than *cv-pool-cap*."
+  (if (eq (first job) :daily)
+      (cv-daily-bootstrap pool (second job))
+      (unless (bt2:with-lock-held ((cv-pool-lock pool)) (cv-pool-done? pool job))
+        (let ((puz (cv-generate-themed-puzzle :theme-id (car job) :size (cdr job)
+                                              :seed (cv-pool-seed pool))))
+          (bt2:with-lock-held ((cv-pool-lock pool))
+            (unless (cv-pool-done? pool job)
+              (setf (gethash job (cv-pool-ready pool))
+                    (append (gethash job (cv-pool-ready pool)) (list puz))))
+            (cv-pool-queue! pool job))))))
+
+(defun cv-pool-take! (pool theme-id size)
+  "A ready puzzle for THEME-ID and SIZE, or nil when none is ready; either way
+POOL is asked for another."
+  (let* ((key (cv-pool-key theme-id size))
+         (puz (bt2:with-lock-held ((cv-pool-lock pool))
+                (pop (gethash key (cv-pool-ready pool))))))
+    (cv-pool-want! pool key)
+    puz))
+
+(defun cv-random-themed-puzzle (theme-id size clue-style &optional (pool *cv-pool*))
+  "A new themed puzzle on a seed of the server's choosing: a ready one when POOL
+has one, else one made now."
+  (cv-puzzle-with-clue-style
+   (or (cv-pool-take! pool theme-id size)
+       (cv-generate-themed-puzzle :theme-id theme-id :size size :seed (cv-pool-seed pool)))
+   clue-style))
+
+(defun cv-daily-bootstrap (pool date)
+  "The page's bootstrap JSON for DATE (its Daily Themed, its Daily Mini and the
+theme catalog), made once and kept in POOL beside the next day's."
+  (or (bt2:with-lock-held ((cv-pool-lock pool))
+        (cdr (assoc date (cv-pool-dailies pool) :test #'string=)))
+      (let* ((dt (cv-generate-daily-themed date))
+             (dm (cv-generate-daily-mini date))
+             (json (cv-json-encode
+                    (list :obj
+                          "today" date
+                          "dailyThemed" (cv-puzzle-to-json-obj dt)
+                          "dailyMini" (cv-puzzle-to-json-obj dm)
+                          "themes" (cv-themes-catalog-json)))))
+        (bt2:with-lock-held ((cv-pool-lock pool))
+          (unless (assoc date (cv-pool-dailies pool) :test #'string=)
+            (let ((days (sort (cons (cons date json) (copy-list (cv-pool-dailies pool)))
+                              #'string> :key #'car)))
+              (setf (cv-pool-dailies pool) (subseq days 0 (min 2 (length days)))))))
+        json)))
 
 (defun cv-bootstrap-json ()
-  "Return today's cached bootstrap JSON containing Daily Themed, Daily Mini, and 12 themes."
-  (let ((today (cv-utc-date-string)))
-    (if (and *cv-daily-cache* (string= (car *cv-daily-cache*) today))
-        (cdr *cv-daily-cache*)
-        (let* ((dt (cv-generate-daily-themed today))
-               (dm (cv-generate-daily-mini today))
-               (json (cv-json-encode
-                      (list :obj
-                            "today" today
-                            "dailyThemed" (cv-puzzle-to-json-obj dt)
-                            "dailyMini" (cv-puzzle-to-json-obj dm)
-                            "themes" (cv-themes-catalog-json)))))
-          (setf *cv-daily-cache* (cons today json))
-          json))))
+  "Today's bootstrap JSON (UTC).  Asks the pool for tomorrow's and for ready
+puzzles of the picker's first choice, made after the reply."
+  (let ((json (cv-daily-bootstrap *cv-pool* (cv-utc-date-string))))
+    (cv-pool-want! *cv-pool* (list :daily (cv-utc-date-string (+ (get-universal-time) 86400))))
+    (cv-pool-want! *cv-pool* (cv-pool-key "lisp" 9))
+    json))
 
 (defun cv-handle-generate-request (raw-json)
   "Parse a client generation request JSON and return a fresh puzzle JSON string."
@@ -61,6 +181,9 @@
                 (if (<= size 5)
                     (cv-generate-daily-mini date)
                     (cv-generate-daily-themed date))))
+             ;; a new puzzle on no seed of the visitor's: from the pool
+             ((cv-jget req "random")
+              (cv-random-themed-puzzle theme size clues))
              (t
               (cv-generate-themed-puzzle :theme-id theme :size size :seed seed
                                          :clue-style clues :mode "themed")))))
