@@ -21,27 +21,27 @@
          :badge "λ"
          :revealer '("RECURSION" "To understand it, first understand it")
          :entries
-         '(("MACRO" "Code that writes code at compile time" "Lisp's shape-shifting metaprogramming trick")
-           ("CONS" "Classic Lisp pair constructor" "Half of every dotted cell")
-           ("STACK" "Last-in, first-out call frame tower" "Where deep calls pile up")
-           ("EVAL" "Expression interpreter in a REPL" "The E in a Lisp loop")
+         '(("MACRO" "Code that writes code at compile time" "Lens that makes small things look big")
+           ("CONS" "Lisp function that builds a pair" "Pros' counterparts")
+           ("STACK" "Last-in, first-out data structure" "Pile of pancakes")
+           ("EVAL" "Lisp function that runs a form" "Job review, for short")
            ("LOGIC" "Formal study of valid inference" "Spock's favorite discipline")
-           ("CLOSURE" "Function carrying its lexical bindings" "A lambda that remembers home")
-           ("LAMBDAS" "Anonymous functions in functional code" "Greek letters that compute")
-           ("REPLICA" "Exact copy of a data structure" "Clone in memory")
-           ("PACKAGE" "Common Lisp namespace container" "Where exported symbols live")
-           ("SYMBOLS" "Interned Lisp identifiers" "Names with property lists")
-           ("POINTER" "Memory address reference" "Arrow into the heap")
-           ("COMPILED" "Translated directly to machine code" "Ready for bare-metal speed")
+           ("CLOSURE" "Function carrying its lexical bindings" "Sense of resolution")
+           ("LAMBDAS" "Anonymous functions in functional code" "Greek letters that compute?")
+           ("REPLICA" "Faithful copy" "Museum-shop statue, perhaps")
+           ("PACKAGE" "Common Lisp namespace container" "Mail carrier's delivery")
+           ("SYMBOLS" "Interned Lisp identifiers" "Dove and olive branch, e.g.")
+           ("POINTER" "Memory address reference" "Helpful tip")
+           ("COMPILED" "Translated directly to machine code" "Gathered, as an anthology")
            ("RECURSION" "Function calling itself toward a base case" "Self-reference that eventually halts")
-           ("ALGORITHM" "Step-by-step problem recipe" "Structured plan for a solver")
+           ("ALGORITHM" "Step-by-step procedure" "Recipe, to a programmer?")
            ("BINARY" "Base-two number system" "Ones and zeros all the way down")
-           ("BACKTRACK" "Undo a choice in constraint search" "Step backward to move forward")
+           ("BACKTRACK" "Undo a choice and try another" "Walk back, as a statement")
            ("COMMONLISP" "Multi-paradigm ANSI symbolic language" "Parenthesized powerhouse since 1994")
-           ("EVALUATION" "Computing the value of a Lisp form" "The E in REPL")
+           ("EVALUATION" "Computing the value of a Lisp form" "Annual job review")
            ("SYMBOLICAI" "Rule- and knowledge-driven intelligence" "Reasoning with explicit models")
            ("PARENTHESES" "Balanced delimiters hugging every S-expression" "Lisp's famous curved embrace")
-           ("SEXPRESSION" "Nested list notation for code and data" "Homogeneous tree in parens")))
+           ("SEXPRESSION" "Nested list notation for code and data" "(A B C), for example")))
 
    (list :id "cosmos"
          :title "Space & Cosmos"
@@ -60,7 +60,7 @@
            ("STARLIGHT" "Illumination crossing light-years" "Night sky's vintage glow")
            ("TELESCOPE" "Optical instrument for stargazing" "Eye aimed at infinity")
            ("ASTRONOMY" "Science of celestial bodies" "Looking up for a living")
-           ("SUPERNOVA" "Cataclysmic stellar explosion" "Star's final grand finale")
+           ("SUPERNOVA" "Cataclysmic stellar explosion" "Star's grand finale")
            ("EXOPLANET" "World orbiting a distant sun" "Neighbor beyond our solar system")
            ("METEORITE" "Space rock recovered on Earth" "Shooting star that landed")
            ("SPACECRAFT" "Vessel engineered for vacuum flight" "Explorer beyond the atmosphere")
@@ -74,7 +74,7 @@
          :badge "♪"
          :revealer '("IMPROVISE" "Invent a solo on the bandstand")
          :entries
-         '(("SWING" "Lively jazz groove with triplet feel" "What it don't mean a thing without")
+         '(("SWING" "Lively jazz groove with triplet feel" "It don't mean a thing if it ain't got that ___")
            ("CHORD" "Three or more notes sounded together" "Harmonic building block")
            ("TEMPO" "Speed of a musical piece" "Metronome setting")
            ("BLUES" "Twelve-bar genre born in the Delta" "Soulful flattened-third form")
@@ -88,7 +88,7 @@
            ("IMPROVISE" "Compose spontaneously mid-solo" "Create melodies on the fly")
            ("BANDSTAND" "Raised stage for a jazz combo" "Where the quartet sets up")
            ("SYNCOPATE" "Accent the unexpected off-beat" "Shift the pulse to surprise the ear")
-           ("BLUEGRASS" "Acoustic string cousin to jazz jams" "High lonesome picking style")
+           ("BLUEGRASS" "Banjo-and-fiddle music style" "High lonesome picking style")
            ("CONTRABASS" "Towering upright string instrument" "Walking-line anchor of the trio")
            ("PENTATONIC" "Five-note scale beloved by soloists" "Scale skipping two degrees")
            ("COUNTERPOINT" "Interwoven independent melodic lines" "Bach's polyphonic craft")
@@ -144,7 +144,7 @@
            ("ROASTERY" "Workshop where green beans turn brown" "Fragrant small-batch hearth")
            ("FRENCHPRESS" "Plunger carafe for full-bodied coffee" "Mesh-filtered immersion pot")
            ("PERCOLATOR" "Classic bubbling stovetop coffeepot" "Campfire brewer with a glass knob")
-           ("COFFEEHOUSE" "Penny university of lively conversation" "Third place for thinkers and mugs")))
+           ("COFFEEHOUSE" "Cafe where people linger over cups" "Penny university, historically")))
 
    (list :id "games-room"
          :title "The Games Room"
@@ -158,12 +158,12 @@
            ("BRIDGE" "Four-player trick-taking partnership classic" "Auction plus dummy play")
            ("ENDGAME" "Final phase when few pieces remain" "Where passed pawns shine")
            ("DOMINOES" "Spotted tiles lined up to match" "Ivory pips on a wooden table")
-           ("ROOKERY" "Pair of castles doubled on a file" "Heavy artillery on the seventh rank")
+           ("ROOKERY" "Breeding colony of rooks or penguins" "Chess castles' hangout?")
            ("CRIBBAGE" "Peg-board card classic scoring fifteens" "Two-player pub favorite")
            ("CHECKMATE" "Inescapable attack on the opposing king" "Two words ending the game")
-           ("STALEMATE" "Draw when a player has no legal move" "Tragic escape from defeat")
+           ("STALEMATE" "Draw when a player has no legal move" "Deadlocked negotiation")
            ("GRANDSLAM" "Contract taking all thirteen bridge tricks" "Seven-level bidding triumph")
-           ("SOLITAIRE" "Single-player tableau card pastime" "Patience laid out in seven columns")
+           ("SOLITAIRE" "Single-player tableau card pastime" "Lone diamond setting")
            ("CROSSWORD" "Interlocking grid of clues and letters" "Sunday morning ink-and-paper ritual")
            ("BACKGAMMON" "Ancient race across twenty-four points" "Dice, checkers, and doubling cube")
            ("TOURNAMENT" "Organized bracket of competitive rounds" "Swiss or knockout contest")
@@ -191,7 +191,7 @@
            ("ANNARBOR" "Tree-lined university town on the Huron" "Home of the Big House and bookshops")
            ("TRAVERSE" "Cherry-capital bay city up north" "Grand bay resort gateway")
            ("WATERFRONT" "Scenic harbor promenade along the shore" "Where boardwalk meets waves")
-           ("FRESHWATER" "Unsalted inland ocean supply" "Twenty percent of Earth's surface supply")
+           ("FRESHWATER" "Water without salt" "What the Great Lakes hold")
            ("TIMBERLAND" "Forested northern expanse of birch and cedar" "Quiet woods above the 45th parallel")))
 
    (list :id "botany"
@@ -224,10 +224,10 @@
          :badge "★"
          :revealer '("SPOTLIGHT" "Focused beam following the lead on stage")
          :entries
-         '(("SCENE" "Single dramatic unit in a script" "Act subdivision")
-           ("DRAMA" "Serious theatrical storytelling" "Sock and buskin genre")
+         '(("SCENE" "Single dramatic unit in a script" "Public fuss")
+           ("DRAMA" "Serious theatrical storytelling" "Reality TV stock in trade")
            ("ACTOR" "Performer stepping into a role" "Cast member on cue")
-           ("ENCORE" "Audience call for one more bow" "Unplanned final number")
+           ("ENCORE" "Audience call for one more bow" "Extra song after the applause")
            ("MATINEE" "Afternoon stage or movie showing" "Daylight ticket option")
            ("MARQUEE" "Illuminated sign over a theater entrance" "Where the headliner's name shines")
            ("CURTAIN" "Velvet drape parting as lights dim" "Signal that the show begins")
@@ -251,13 +251,13 @@
          :revealer '("NAVIGATOR" "Chart-reading officer plotting the course")
          :entries
          '(("STERN" "Rear deck of a ship" "Opposite of the bow")
-           ("SHOAL" "Shallow sandbar hazardous to keels" "Hidden reef beneath calm water")
+           ("SHOAL" "Shallow sandbar hazardous to keels" "School of fish")
            ("ANCHOR" "Heavy iron hook holding a vessel fast" "Dropped in a quiet cove")
            ("HARBOR" "Sheltered anchorage along the coast" "Safe haven from a squall")
            ("COMPASS" "Magnetic dial pointing north" "Helmsman's steady guide")
            ("SEXTANT" "Brass arc measuring star altitude" "Celestial navigation tool")
            ("SCHOONER" "Fore-and-aft multi-masted sailing ship" "Tall-masted coastal trader")
-           ("MAINSAIL" "Primary canvas catching the wind" "Largest sheet on the mast")
+           ("MAINSAIL" "Primary canvas catching the wind" "Big canvas on the mast")
            ("NAVIGATOR" "Officer charting latitude and course" "Keeper of dividers and logs")
            ("STARBOARD" "Right-hand side facing the bow" "Green running-light side")
            ("TRADEWIND" "Steady tropical breeze pushing clippers" "Reliable oceanic airflow")
@@ -297,7 +297,7 @@
          :title "Literature & Ink"
          :subtitle "Sonnets, folios, and well-turned phrases"
          :badge "✒"
-         :revealer '("MANUSCRIPT" "Author's pages before the printing press")
+         :revealer '("MANUSCRIPT" "Author's draft before it goes to press")
          :entries
          '(("PROSE" "Everyday non-metrical writing" "Novel's natural medium")
            ("FOLIO" "Large-format sheet folded once" "First collected Shakespeare edition")
