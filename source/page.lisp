@@ -873,7 +873,7 @@ html, body {
   text-underline-offset: 2px;
 }
 
-/* Mobile Responsive NYT App Layout (<= 768px) */
+/* Mobile layout (<= 768px) */
 @media (max-width: 768px) {
   .cv-app { padding-bottom: 176px; overflow-x: hidden; }
   .cv-masthead-inner { padding: 8px 10px; gap: 6px; }
@@ -985,6 +985,22 @@ html, body {
                        (setf out (ps:chain -j-s-o-n (parse raw)))))
                    (:catch (e) nil))
                   out))
+
+              ;; The UTC date string (YYYY-MM-DD) of the day before D, or "".
+              (defun day-before (d)
+                (let ((ms (ps:chain -date (parse (+ d "T00:00:00Z")))))
+                  (if (is-na-n ms)
+                      ""
+                      (ps:chain (ps:new (-date (- ms 86400000))) (to-i-s-o-string) (slice 0 10)))))
+
+              ;; ST's streak while it is alive (its last daily solved today or
+              ;; yesterday, by the server's date), else 0.
+              (defun current-streak (st)
+                (let ((today (and boot (ps:chain boot today)))
+                      (prev (or (ps:chain st last-daily) "")))
+                  (if (or (not today) (= prev today) (= prev (day-before today)))
+                      (or (ps:chain st streak) 0)
+                      0)))
 
               (defun save-stats (st)
                 (ls-set "cv_stats_v1" (ps:chain -j-s-o-n (stringify st))))
@@ -1292,7 +1308,9 @@ html, body {
                            (cand (aref all ni)))
                       (select-clue (ps:chain cand e) (ps:chain cand d))))))
 
-              (defun advance-after-type ()
+              ;; WAS-FULL: the word was already filled before this letter, so the
+              ;; solver is correcting it and stays in it, one square on.
+              (defun advance-after-type (was-full)
                 (let* ((act (clue-for-cell cur-r cur-c cur-dir))
                        (cs (cells-of-clue act cur-dir))
                        (pos 0))
@@ -1301,6 +1319,11 @@ html, body {
                                (= (aref (aref cs i) 1) cur-c))
                       (setf pos i)
                       (break)))
+                  (when was-full
+                    (when (< (+ pos 1) (ps:chain cs length))
+                      (let ((pt (aref cs (+ pos 1))))
+                        (setf cur-r (aref pt 0) cur-c (aref pt 1))))
+                    (return-from advance-after-type nil))
                   (loop for i from (+ pos 1) below (ps:chain cs length)
                         do (let ((pt (aref cs i)))
                              (when (= (aref (aref grid (aref pt 0)) (aref pt 1)) "")
@@ -1336,10 +1359,19 @@ html, body {
                       (incf (ps:chain st solved))
                       (when gold (incf (ps:chain st gold)))
                       (when (and (= (ps:chain puz mode) "daily")
-                                 (> (ps:chain puz date length) 0)
-                                 (/= (ps:chain st last-daily) (ps:chain puz date)))
-                        (setf (ps:chain st last-daily) (ps:chain puz date))
-                        (incf (ps:chain st streak)))
+                                 (> (ps:chain puz date length) 0))
+                        ;; The streak counts consecutive UTC days: the day after the
+                        ;; last daily solved adds one, a later day starts again at one,
+                        ;; the same day or an older daily solved late leaves it be.
+                        (let ((prev (or (ps:chain st last-daily) ""))
+                              (d (ps:chain puz date)))
+                          (cond
+                            ((= prev (day-before d))
+                             (incf (ps:chain st streak))
+                             (setf (ps:chain st last-daily) d))
+                            ((or (= prev "") (> d prev))
+                             (setf (ps:chain st streak) 1
+                                   (ps:chain st last-daily) d)))))
                       (save-stats st))
                     (save-progress)
                     (play-chime)
@@ -1349,17 +1381,18 @@ html, body {
                 (when (or paused solved (not puz) (is-black cur-r cur-c))
                   (return-from type-letter nil))
                 (start-timer-if-needed)
-                (when (not (aref (aref revealed-map cur-r) cur-c))
-                  (setf (aref (aref grid cur-r) cur-c) ch)
-                  (setf (aref (aref pencil-map cur-r) cur-c) pencil-mode)
-                  (setf (aref (aref wrong-map cur-r) cur-c) false)
-                  (setf (aref (aref checked-map cur-r) cur-c) false)
-                  (when autocheck
-                    (let ((want (ps:chain (aref (ps:chain puz solution) cur-r) (char-at cur-c))))
-                      (if (= ch want)
-                          (setf (aref (aref checked-map cur-r) cur-c) true)
-                          (setf (aref (aref wrong-map cur-r) cur-c) true)))))
-                (advance-after-type)
+                (let ((was-full (clue-filled-p (clue-for-cell cur-r cur-c cur-dir) cur-dir)))
+                  (when (not (aref (aref revealed-map cur-r) cur-c))
+                    (setf (aref (aref grid cur-r) cur-c) ch)
+                    (setf (aref (aref pencil-map cur-r) cur-c) pencil-mode)
+                    (setf (aref (aref wrong-map cur-r) cur-c) false)
+                    (setf (aref (aref checked-map cur-r) cur-c) false)
+                    (when autocheck
+                      (let ((want (ps:chain (aref (ps:chain puz solution) cur-r) (char-at cur-c))))
+                        (if (= ch want)
+                            (setf (aref (aref checked-map cur-r) cur-c) true)
+                            (setf (aref (aref wrong-map cur-r) cur-c) true)))))
+                  (advance-after-type was-full))
                 (save-progress)
                 (refresh-board-ui)
                 (check-win))
@@ -1520,17 +1553,49 @@ html, body {
                                  (+ (ps:chain puz title) " · " (ps:chain puz size-label))))
                   (when s1 (setf (ps:chain s1 text-content) (+ "" (ps:chain st solved))))
                   (when s2 (setf (ps:chain s2 text-content) (+ "" (ps:chain st gold))))
-                  (when s3 (setf (ps:chain s3 text-content) (+ "" (ps:chain st streak))))
+                  (when s3 (setf (ps:chain s3 text-content) (+ "" (current-streak st))))
                   (when m (ps:chain m class-list (add "cv-open")))))
 
+              ;; The address that opens the app afresh, and the query that address needs
+              ;; kept, as [address, query].  The page itself is served at a /sessions/
+              ;; address that lasts only as long as its session, so a link never names
+              ;; it: in a Prompt Lab deployment the entry is /prompt-lab/d/<name> (the page
+              ;; has d=<name> in its query), in a lab preview /prompt-lab/app?session=,
+              ;; and served in-house it is the published /cruciverb.
+              (defun app-entry ()
+                (let ((q (ps:new (-u-r-l-search-params (ps:chain window location search))))
+                      (o (ps:chain window location origin)))
+                  (cond
+                    ((ps:chain q (get "d"))
+                     (let ((d (encode-u-r-i-component (ps:chain q (get "d")))))
+                       (array (+ o "/prompt-lab/d/" d) (+ "d=" d))))
+                    ((ps:chain q (get "session"))
+                     (array (+ o "/prompt-lab/app")
+                            (+ "session=" (encode-u-r-i-component (ps:chain q (get "session"))))))
+                    (t
+                     (array (+ o "/cruciverb")
+                            (if (ps:chain q (get "backend"))
+                                (+ "backend=" (encode-u-r-i-component (ps:chain q (get "backend"))))
+                                ""))))))
+
               (defun build-share-url ()
-                (let* ((base (+ (ps:chain window location origin)
-                                (ps:chain window location pathname)))
-                       (q (+ "?mode=" (encode-u-r-i-component (ps:chain puz mode))
+                (let* ((entry (app-entry))
+                       (base (+ (aref entry 0) "?"
+                                (if (> (ps:chain (aref entry 1) length) 0) (+ (aref entry 1) "&") "")))
+                       (q (+ "mode=" (encode-u-r-i-component (ps:chain puz mode))
                              "&theme=" (encode-u-r-i-component (ps:chain puz theme-id))
                              "&size=" (ps:chain puz size)
                              "&seed=" (ps:chain puz seed)
                              "&clues=" (encode-u-r-i-component (ps:chain puz clue-style)))))
+                  ;; a daily names its day, so the link opens that day's puzzle
+                  (when (and (ps:chain puz date) (> (ps:chain puz date length) 0))
+                    (setf q (+ q "&date=" (encode-u-r-i-component (ps:chain puz date)))))
+                  ;; a custom puzzle carries the words (and clues) it was woven from
+                  (when (and (= (ps:chain puz mode) "custom") (ps:chain puz words))
+                    (dotimes (i (ps:chain puz words length))
+                      (let ((w (aref (ps:chain puz words) i)))
+                        (setf q (+ q "&w" (+ i 1) "=" (encode-u-r-i-component (ps:chain w word))
+                                   "&c" (+ i 1) "=" (encode-u-r-i-component (ps:chain w clue)))))))
                   (+ base q)))
 
               (defun copy-text (txt ok-msg)
@@ -1597,8 +1662,13 @@ html, body {
                       paused false
                       solved false
                       used-assist false
+                      autocheck false
                       elapsed 0
                       cur-dir "across")
+                ;; Autocheck is an assist: a fresh puzzle starts without it, as it
+                ;; starts without used-assist, so the Gold Star stays earnable.
+                (let ((mk ($ "cv-auto-mark")))
+                  (when mk (setf (ps:chain mk text-content) "OFF")))
                 (let ((n (ps:chain puz size)))
                   (setf grid (array)
                         pencil-map (array)
@@ -1879,15 +1949,21 @@ html, body {
                                                (lambda ()
                                                  (let* ((sz (parse-int (ps:chain ($ "cv-gen-size") value) 10))
                                                         (cs (ps:chain ($ "cv-gen-clues") value))
-                                                        (raw-sd (ps:chain ($ "cv-gen-seed") value))
-                                                        (sd (if (and raw-sd (> (ps:chain raw-sd length) 0))
-                                                                (parse-int raw-sd 10)
-                                                                (+ 1 (ps:chain -math (floor (* (ps:chain -math (random)) 899999)))))))
-                                                   (request-generate (ps:create :mode "themed"
-                                                                                :theme selected-theme
-                                                                                :size sz
-                                                                                :clues cs
-                                                                                :seed sd))))))
+                                                        (raw-sd (ps:chain ($ "cv-gen-seed") value)))
+                                                   ;; no seed typed: the server picks one, and
+                                                   ;; may hand over a puzzle it made earlier
+                                                   (request-generate
+                                                    (if (and raw-sd (> (ps:chain raw-sd length) 0))
+                                                        (ps:create :mode "themed"
+                                                                   :theme selected-theme
+                                                                   :size sz
+                                                                   :clues cs
+                                                                   :seed (parse-int raw-sd 10))
+                                                        (ps:create :mode "themed"
+                                                                   :theme selected-theme
+                                                                   :size sz
+                                                                   :clues cs
+                                                                   :random t)))))))
                 (ps:chain ($ "cv-custom-submit") (add-event-listener
                                                   "click"
                                                   (lambda ()
@@ -1913,7 +1989,8 @@ html, body {
                                                           (tag (if (> (ps:chain puz date length) 0)
                                                                    (+ "Daily " (ps:chain puz date))
                                                                    (ps:chain puz title)))
-                                                          (card (+ "Cruciverb " tag " (" (ps:chain puz size-label) ") " star " " (format-time elapsed) " — crossword.gen.works")))
+                                                          (card (+ "Cruciverb " tag " (" (ps:chain puz size-label) ") " star " " (format-time elapsed) " — "
+                                                                (aref (app-entry) 0))))
                                                      (copy-text card "Result card copied!")))))
                 (ps:chain ($ "cv-solved-ipuz") (add-event-listener "click" (lambda () (download-ipuz))))
                 (ps:chain ($ "cv-solved-another") (add-event-listener
@@ -1948,10 +2025,28 @@ html, body {
                            (qt (ps:chain sp (get "theme")))
                            (qs (ps:chain sp (get "size")))
                            (qsd (ps:chain sp (get "seed")))
-                           (qc (ps:chain sp (get "clues"))))
+                           (qc (ps:chain sp (get "clues")))
+                           (qd (ps:chain sp (get "date")))
+                           (qw (array)))
+                       (dotimes (i 3)
+                         (let ((w (ps:chain sp (get (+ "w" (+ i 1))))))
+                           (when (and w (> (ps:chain w length) 0))
+                             (ps:chain qw (push (ps:create :word w
+                                                           :clue (or (ps:chain sp (get (+ "c" (+ i 1)))) "")))))))
                        (cond
-                         ((and (= qm "daily") (= qs "5"))
-                          (load-puzzle (ps:chain boot daily-mini)))
+                         ((and (= qm "daily") (or (not qd) (= qd (ps:chain boot today))))
+                          (when (= qs "5")
+                            (load-puzzle (ps:chain boot daily-mini))))
+                         ((= qm "daily")
+                          (request-generate (ps:create :mode "daily"
+                                                       :size (if qs (parse-int qs 10) 9)
+                                                       :date qd)))
+                         ((and (= qm "custom") (> (ps:chain qw length) 0))
+                          (request-generate (ps:create :mode "custom"
+                                                       :size (if qs (parse-int qs 10) 9)
+                                                       :seed (if qsd (parse-int qsd 10) 42)
+                                                       :clues (or qc "standard")
+                                                       :words qw)))
                          ((or qt qsd)
                           (request-generate (ps:create :mode (or qm "themed")
                                                        :theme (or qt "lisp")
