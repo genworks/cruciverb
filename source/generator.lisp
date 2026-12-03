@@ -236,12 +236,28 @@
 
 ;;; ---------------- Pre-indexed Bitmask Lexicon ----------------
 
+;;; A set of a bucket's words is an integer whose bit I stands for word I: a
+;;; domain is narrowed with logand and measured with logcount, which a Lisp
+;;; does a machine word at a time.
+
 (defstruct cv-len-bucket
   (length 0 :type fixnum)
   (words #() :type simple-vector)
-  (pos-masks nil) ; 2D array (length 26) of simple-bit-vector
-  (all-ones nil :type simple-bit-vector)
+  (pos-masks nil) ; 2D array (length 26) of integer: the words with that letter there
+  (all-ones 0 :type integer)
   (word-to-idx nil)) ; hash-table word -> idx
+
+(defun cv-bits-integer (bv)
+  "The integer whose bit I is bit I of the bit vector BV."
+  (declare (type simple-bit-vector bv))
+  (let ((n (length bv)) (r 0))
+    (loop for start from (* 32 (floor (max 0 (1- n)) 32)) downto 0 by 32
+          do (let ((w 0))
+               (dotimes (k (min 32 (- n start)))
+                 (when (= 1 (sbit bv (+ start k)))
+                   (setf w (logior w (ash 1 k)))))
+               (setf r (logior (ash r 32) w))))
+    r))
 
 (defstruct cv-lexicon-index
   (buckets (make-hash-table :test #'eql)) ; length -> cv-len-bucket
@@ -278,8 +294,7 @@
                 (n (length sorted))
                 (vec (coerce sorted 'simple-vector))
                 (w2i (make-hash-table :test #'equal :size n))
-                (pm (make-array (list len 26)))
-                (all (make-array n :element-type 'bit :initial-element 1)))
+                (pm (make-array (list len 26))))
            (dotimes (p len)
              (dotimes (c 26)
                (setf (aref pm p c) (make-array n :element-type 'bit :initial-element 0))))
@@ -290,9 +305,12 @@
                  (let ((ci (- (char-code (char w p)) (char-code #\A))))
                    (when (and (>= ci 0) (< ci 26))
                      (setf (sbit (aref pm p ci) i) 1))))))
+           (dotimes (p len)
+             (dotimes (c 26)
+               (setf (aref pm p c) (cv-bits-integer (aref pm p c)))))
            (setf (gethash len (cv-lexicon-index-buckets idx))
                  (make-cv-len-bucket :length len :words vec :pos-masks pm
-                                     :all-ones all :word-to-idx w2i))))
+                                     :all-ones (1- (ash 1 n)) :word-to-idx w2i))))
        by-len)
       idx)))
 
@@ -627,24 +645,24 @@
                 (push (list (cdr d) (car a) (cdr a)) (cv-slot-crossings (svref svec (car d)))))))))
       (values black cell-num svec))))
 
-(defun cv-bitvec-count (bv)
-  (declare (type simple-bit-vector bv))
-  (count 1 bv))
-
-(defun cv-bitvec-sample (bv rng &optional (limit 48))
-  "Collect up to LIMIT set-bit indices from BV starting at a seeded random offset."
-  (declare (type simple-bit-vector bv) (type fixnum limit))
-  (let* ((n (length bv))
-         (start (if (> n 1) (cv-rng-int rng n) 0))
-         (out nil)
-         (cnt 0))
-    (loop for p = (position 1 bv :start start) then (position 1 bv :start (1+ p))
-          while (and p (< cnt limit))
-          do (push p out) (incf cnt))
-    (when (and (< cnt limit) (> start 0))
-      (loop for p = (position 1 bv :end start) then (position 1 bv :start (1+ p) :end start)
-            while (and p (< cnt limit))
-            do (push p out) (incf cnt)))
+(defun cv-domain-sample (dom n rng &optional (limit 48))
+  "Up to LIMIT of the set bits of DOM, a set of N candidates (an integer, bit I
+for candidate I), shuffled: from a seeded random offset upwards, then from 0 up
+to the offset.  The same draws and the same order as when a domain was a bit
+vector of length N, which a puzzle's seed depends on."
+  (declare (type integer dom) (type fixnum n limit))
+  (let ((start (if (> n 1) (cv-rng-int rng n) 0))
+        (out nil)
+        (cnt 0))
+    (flet ((take (bits base)
+             ;; the set bits of BITS, lowest first, as BASE plus their place
+             (loop while (and (plusp bits) (< cnt limit))
+                   do (push (+ base (1- (integer-length (logand bits (- bits))))) out)
+                      (incf cnt)
+                      (setf bits (logand bits (1- bits))))))
+      (take (ash dom (- start)) start)
+      (when (> start 0)
+        (take (ldb (byte start 0) dom) 0)))
     (if (> (length out) 1) (cv-shuffle out rng) out)))
 
 (defun cv-solve-slots (svec fixed-alist rng &key (max-nodes 1400))
@@ -655,7 +673,10 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
          (buckets (cv-lexicon-index-buckets idx))
          (ns (length svec))
          (assigned (make-array ns :initial-element nil))
-         (domains (make-array ns :initial-element nil))
+         (domains (make-array ns :initial-element 0))
+         ;; each domain's size, kept beside it: MRV reads every unassigned
+         ;; slot's at every node, and few of them change from node to node
+         (counts (make-array ns :initial-element 0))
          (used (make-hash-table :test #'equal))
          (nodes 0))
     ;; Initialize domains for non-fixed slots
@@ -671,7 +692,8 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
                     (gethash fix used) t))
             (let ((bkt (gethash (cv-slot-len sl) buckets)))
               (unless bkt (return-from cv-solve-slots nil))
-              (setf (aref domains i) (copy-seq (cv-len-bucket-all-ones bkt)))))))
+              (setf (aref domains i) (cv-len-bucket-all-ones bkt)
+                    (aref counts i) (length (cv-len-bucket-words bkt)))))))
     ;; Propagate constraints from pre-placed (theme) slots
     (dotimes (i ns)
       (let ((w (aref assigned i)))
@@ -685,8 +707,9 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
                     (let* ((obkt (gethash (cv-slot-len (svref svec other)) buckets))
                            (ci (- (char-code ch) (char-code #\A)))
                            (mask (aref (cv-len-bucket-pos-masks obkt) p2 ci)))
-                      (setf (aref domains other) (bit-and (aref domains other) mask))
-                      (when (zerop (cv-bitvec-count (aref domains other)))
+                      (setf (aref domains other) (logand (aref domains other) mask)
+                            (aref counts other) (logcount (aref domains other)))
+                      (when (zerop (aref counts other))
                         (return-from cv-solve-slots nil))))))))))
     ;; Recursive MRV + forward-checking search
     (labels
@@ -697,7 +720,7 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
            (let ((best -1) (best-cnt most-positive-fixnum))
              (dotimes (i ns)
                (unless (aref assigned i)
-                 (let ((c (cv-bitvec-count (aref domains i))))
+                 (let ((c (aref counts i)))
                    (when (zerop c) (return-from search-step nil))
                    (when (< c best-cnt)
                      (setf best i best-cnt c)
@@ -706,7 +729,7 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
              (let* ((sl (svref svec best))
                     (bkt (gethash (cv-slot-len sl) buckets))
                     (wvec (cv-len-bucket-words bkt))
-                    (cands (cv-bitvec-sample (aref domains best) rng 48)))
+                    (cands (cv-domain-sample (aref domains best) (length wvec) rng 48)))
                (dolist (wi cands nil)
                  (let ((word (svref wvec wi)))
                    (unless (gethash word used)
@@ -719,12 +742,13 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
                                     (ci (- (char-code (char word p1)) (char-code #\A)))
                                     (mask (aref (cv-len-bucket-pos-masks obkt) p2 ci))
                                     (old-dom (aref domains other))
-                                    (new-dom (bit-and old-dom mask)))
-                               (if (not (position 1 new-dom))
+                                    (new-dom (logand old-dom mask)))
+                               (if (zerop new-dom)
                                    (progn (setf ok nil) (return))
                                    (progn
-                                     (push (cons other old-dom) saved)
-                                     (setf (aref domains other) new-dom)))))))
+                                     (push (list* other old-dom (aref counts other)) saved)
+                                     (setf (aref domains other) new-dom
+                                           (aref counts other) (logcount new-dom))))))))
                        (when ok
                          (setf (aref assigned best) word
                                (gethash word used) t)
@@ -733,8 +757,9 @@ Returns a vector of assigned words (same length as SVEC), or NIL if unsolvable w
                          (remhash word used)
                          (setf (aref assigned best) nil))
                        ;; Restore saved neighbor domains
-                       (dolist (pair saved)
-                         (setf (aref domains (car pair)) (cdr pair)))))))))))
+                       (dolist (entry saved)
+                         (setf (aref domains (first entry)) (second entry)
+                               (aref counts (first entry)) (cddr entry)))))))))))
       (when (search-step) assigned))))
 
 ;;; ---------------- Hard Invariant Validator ----------------

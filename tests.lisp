@@ -69,6 +69,85 @@ Generous on purpose: the suite runs on shared CI runners.")
     (check "daily-themed-deterministic" (equalp (getf t1 :solution) (getf t2 :solution)))
     (check "daily-themed-varies-by-date" (not (equalp (getf t1 :solution) (getf t3 :solution))))))
 
+(defparameter *pinned-grids*
+  '(((:themed "lisp" 11 7)
+     ("###RAPT#RHO" "###EWER#EAR" "CAVALRY#ARE" "HUED###AMP#" "IRE#GIST###" "PARENTHESES"
+      "###BUSY#OVA" "#FIB###ALAS" "BID#SYMBOLS" "ONE#PEEL###" "YES#ANTE###"))
+    ((:themed "games-room" 11 7)
+     ("POT#DIGS###" "EKE#UTAH###" "GRANDSLAM##" "SATE###WIPE" "###ALOE#CAN" "LIBRARYCARD"
+      "ALL#PEER###" "BLOT###OBOE" "##CROSSWORD" "###IDEA#SAD" "###MEET#SLY"))
+    ((:themed "coffee" 11 20261203)
+     ("###SWAP#USE" "###HARE#LOB" "BARISTA#NAB" "ATOP###YAKS" "TOT#APSE###" "#MACCHIATO#"
+      "###REIN#ODE" "IFFY###SLOW" "DIE#AUSTERE" "EVE#DRAY###" "SET#ONCE###"))
+    ((:themed "jazz" 9 42)
+     ("DIRT##EGG" "OVER##CRY" "TYPIC#HER" "###ARROYO" "##BLUES##" "PARSEC###"
+      "EMU#TEMPO" "SIT##SEER" "ODE##STAB"))
+    ((:themed "cinema" 5 777777) ("#CRAB" "DRAMA" "OOZED" "SCENE" "EKED#"))
+    ((:daily-mini "2026-12-03") ("#NOT#" "DICEY" "OCHRE" "CHESS" "#ERE#"))
+    ((:daily-themed "2026-12-03")
+     ("LADS#PHI#" "ITEM#RUT#" "DOMINOES#" "SPUTA####" "##RETEM##" "####AROMA"
+      "#DECLARER" "#OAR#SEEM" "#TRY#ELKS"))
+    ((:custom 9 7)
+     ("AGES##TIP" "SNAP##ODE" "HURON#NIP" "###RONDOS" "#DETROIT#" "TOASTS###"
+      "OUT#HIKED" "USE##NITE" "TEN##GNAW")))
+  "Grids as the generator made them before its domains became integers
+(cruciverb 22e9584).  Seeds, dates and share links rebuild puzzles, so the
+generator must go on making exactly these.")
+
+(defun pinned-puzzle (spec)
+  (destructuring-bind (kind a &optional b c) spec
+    (ecase kind
+      (:themed (cruciverb::cv-generate-themed-puzzle :theme-id a :size b :seed c))
+      (:daily-mini (cruciverb::cv-generate-daily-mini a))
+      (:daily-themed (cruciverb::cv-generate-daily-themed a))
+      (:custom (cruciverb::cv-generate-custom-puzzle
+                '(("DETROIT" . "Motor City") ("HURON" . "Michigan's eastern Great Lake"))
+                :size a :seed b)))))
+
+(defun test-pinned-grids ()
+  (dolist (pin *pinned-grids*)
+    (let ((got (coerce (getf (pinned-puzzle (first pin)) :solution) 'list)))
+      (check (format nil "pinned-~(~{~a~^-~}~)" (first pin)) (equal got (second pin)) got))))
+
+(defun old-bitvec-sample (bv rng &optional (limit 48))
+  "The candidate sampler as it was over bit vectors (22e9584), kept as the reference."
+  (let* ((n (length bv))
+         (start (if (> n 1) (cruciverb::cv-rng-int rng n) 0))
+         (out nil)
+         (cnt 0))
+    (loop for p = (position 1 bv :start start) then (position 1 bv :start (1+ p))
+          while (and p (< cnt limit))
+          do (push p out) (incf cnt))
+    (when (and (< cnt limit) (> start 0))
+      (loop for p = (position 1 bv :end start) then (position 1 bv :start (1+ p) :end start)
+            while (and p (< cnt limit))
+            do (push p out) (incf cnt)))
+    (if (> (length out) 1) (cruciverb::cv-shuffle out rng) out)))
+
+(defun test-sampler-matches-bit-vectors ()
+  ;; random domains of every shape the solver meets, from empty to full; the
+  ;; integer sampler must take the same candidates, in the same order, with the
+  ;; same draws from the generator's random numbers
+  (let ((state (make-random-state nil)) (bad 0) (bits-bad 0) (cases 0))
+    (dolist (n '(1 2 3 31 32 33 63 64 65 500 1729 4123))
+      (dolist (density '(0 0.002 0.02 0.3 0.97 1))
+        (dotimes (k 6)
+          (let ((bv (make-array n :element-type 'bit :initial-element 0))
+                (seed (1+ (random 4000000000 state))))
+            (dotimes (i n)
+              (when (< (random 1.0 state) density) (setf (sbit bv i) 1)))
+            (let ((dom (cruciverb::cv-bits-integer bv))
+                  (r1 (cruciverb::cv-make-rng seed))
+                  (r2 (cruciverb::cv-make-rng seed)))
+              (incf cases)
+              (unless (every (lambda (i) (eq (logbitp i dom) (= 1 (sbit bv i)))) (loop for i below n collect i))
+                (incf bits-bad))
+              (unless (and (equal (old-bitvec-sample bv r1 48) (cruciverb::cv-domain-sample dom n r2 48))
+                           (= (cruciverb::cv-rng-state r1) (cruciverb::cv-rng-state r2)))
+                (incf bad)))))))
+    (check "domain-integers-hold-the-bits" (zerop bits-bad) bits-bad)
+    (check "sampler-matches-bit-vectors" (zerop bad) (list bad :of cases))))
+
 (defun test-clue-styles ()
   (let* ((std (cruciverb::cv-generate-themed-puzzle :theme-id "lisp" :size 9 :seed 42 :clue-style "standard"))
          (clv (cruciverb::cv-generate-themed-puzzle :theme-id "lisp" :size 9 :seed 42 :clue-style "clever"))
@@ -217,6 +296,8 @@ Generous on purpose: the suite runs on shared CI runners.")
   (setf *passed* 0 *failed* 0 *failures* nil)
   (let ((max-ms (test-all-themes-and-sizes)))
     (test-daily-determinism)
+    (test-pinned-grids)
+    (test-sampler-matches-bit-vectors)
     (test-clue-styles)
     (test-custom-theme-mode)
     (test-share-requests)
