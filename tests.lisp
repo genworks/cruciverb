@@ -71,28 +71,29 @@ Generous on purpose: the suite runs on shared CI runners.")
 
 (defparameter *pinned-grids*
   '(((:themed "lisp" 11 7)
-     ("###RAPT#RHO" "###EWER#EAR" "CAVALRY#ARE" "HUED###AMP#" "IRE#GIST###" "PARENTHESES"
-      "###BUSY#OVA" "#FIB###ALAS" "BID#SYMBOLS" "ONE#PEEL###" "YES#ANTE###"))
+     ("###PESO#OLE" "###AMID#KEN" "CLOSURE#REV" "OARS###VARY" "OVA#WISE###" "#ALGORITHM#"
+      "###UKES#AIM" "REIN###ORCA" "OWN#POINTER" "MET#HARE###" "PRO#IRKS###"))
     ((:themed "games-room" 11 7)
-     ("POT#DIGS###" "EKE#UTAH###" "GRANDSLAM##" "SATE###WIPE" "###ALOE#CAN" "LIBRARYCARD"
-      "ALL#PEER###" "BLOT###OBOE" "##CROSSWORD" "###IDEA#SAD" "###MEET#SLY"))
+     ("###EDGY#FED" "###DUNE#EMU" "DEVIOUS#TIP" "OMIT###PATE" "NUN#DASH###" "#SOLITAIRE#"
+      "###ANEW#OVA" "PANG###EVEN" "ERE#ROOKERY" "SEA#AIDE###" "TAR#PLED###"))
     ((:themed "coffee" 11 20261203)
-     ("###SWAP#USE" "###HARE#LOB" "BARISTA#NAB" "ATOP###YAKS" "TOT#APSE###" "#MACCHIATO#"
-      "###REIN#ODE" "IFFY###SLOW" "DIE#AUSTERE" "EVE#DRAY###" "SET#ONCE###"))
+     ("PAST#ROW###" "ULNA#ERA###" "POUROVER###" "AEGIS##MEGA" "###FITS#MAW" "COFFEEHOUSE"
+      "OLE#RAID###" "ODDS##EDITS" "###ESPRESSO" "###NIL#SLAW" "###TRY#TERN"))
     ((:themed "jazz" 9 42)
-     ("DIRT##EGG" "OVER##CRY" "TYPIC#HER" "###ARROYO" "##BLUES##" "PARSEC###"
-      "EMU#TEMPO" "SIT##SEER" "ODE##STAB"))
+     ("NAGS##EWE" "UTAH##AIM" "BEBOP#SKI" "###ALBEIT" "##BLUES##" "PRISMS###"
+      "ROB#YODEL" "OIL##MULE" "ALE##SOME"))
     ((:themed "cinema" 5 777777) ("#CRAB" "DRAMA" "OOZED" "SCENE" "EKED#"))
-    ((:daily-mini "2026-12-03") ("#NOT#" "DICEY" "OCHRE" "CHESS" "#ERE#"))
+    ((:daily-mini "2026-12-03") ("#ACE#" "TRUMP" "AGREE" "GOING" "#NOD#"))
     ((:daily-themed "2026-12-03")
-     ("LADS#PHI#" "ITEM#RUT#" "DOMINOES#" "SPUTA####" "##RETEM##" "####AROMA"
-      "#DECLARER" "#OAR#SEEM" "#TRY#ELKS"))
+     ("AMID#EKE#" "REDO#TOE#" "MAINSAIL#" "STOOK####" "##TRUMP##" "####LEAVE"
+      "#DECLARER" "#ERA#NETS" "#NEW#TROT"))
     ((:custom 9 7)
-     ("AGES##TIP" "SNAP##ODE" "HURON#NIP" "###RONDOS" "#DETROIT#" "TOASTS###"
-      "OUT#HIKED" "USE##NITE" "TEN##GNAW")))
-  "Grids as the generator made them before its domains became integers
-(cruciverb 22e9584).  Seeds, dates and share links rebuild puzzles, so the
-generator must go on making exactly these.")
+     ("AGES##RAP" "SNAP##AGO" "HURON#DEN" "###ROPING" "#DETROIT#" "WRISTS###"
+      "HAD#HEWER" "APE##ROVE" "PER##SEEP")))
+  "Grids the generator makes from the current word list.  Seeds, dates and
+share links rebuild puzzles, so a change to the generator must go on making
+exactly these.  A change to the word list changes them on purpose: re-pin
+then (last done when 131 flagged words were removed after 1.0).")
 
 (defun pinned-puzzle (spec)
   (destructuring-bind (kind a &optional b c) spec
