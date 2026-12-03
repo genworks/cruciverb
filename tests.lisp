@@ -219,6 +219,74 @@ generator must go on making exactly these.")
     (check "share-custom-same-clues"
            (equalp (cruciverb::cv-jget orig "across") (cruciverb::cv-jget again "across")))))
 
+(defun themed (theme size seed style)
+  (cruciverb::cv-generate-themed-puzzle :theme-id theme :size size :seed seed :clue-style style))
+
+(defun json-of (puz) (cruciverb::cv-puzzle-to-json puz))
+
+(defun ready (pool key) (gethash key (cruciverb::cv-pool-ready pool)))
+
+(defun test-pool ()
+  ;; worked by hand here (no thread): what is asked for, taken and made again
+  (let ((cruciverb::*cv-pool-background?* nil)
+        (pool (cruciverb::make-cv-pool))
+        (cap cruciverb::*cv-pool-cap*)
+        (key '("jazz" . 11)))
+    (check "pool-cap-small" (<= 1 cap 4) cap)
+    (check "pool-empty-take" (null (cruciverb::cv-pool-take! pool "jazz" 11)))
+    (check "pool-empty-asks" (equal (cruciverb::cv-pool-wanted pool) (list key)))
+    (cruciverb::cv-pool-work! pool)
+    (check "pool-filled-to-cap" (= (length (ready pool key)) cap) (length (ready pool key)))
+    (check "pool-queue-worked" (null (cruciverb::cv-pool-wanted pool)))
+    ;; a ready puzzle is the one its seed builds, in either clue style: its share link
+    (let ((std (cruciverb::cv-random-themed-puzzle "jazz" 11 "standard" pool))
+          (clv (cruciverb::cv-random-themed-puzzle "jazz" 11 "clever" pool)))
+      (check "pool-standard-rebuilds" (string= (json-of std) (json-of (themed "jazz" 11 (getf std :seed) "standard"))))
+      (check "pool-clever-rebuilds" (string= (json-of clv) (json-of (themed "jazz" 11 (getf clv :seed) "clever"))))
+      (check "pool-handed-once" (/= (getf std :seed) (getf clv :seed))))
+    (check "pool-taken-asked-again" (equal (cruciverb::cv-pool-wanted pool) (list key)))
+    (cruciverb::cv-pool-work! pool)
+    (check "pool-refilled" (= (length (ready pool key)) cap))
+    ;; bounded: a full key is not asked for again, and keys are read as the generator reads them
+    (dotimes (i 5) (cruciverb::cv-pool-want! pool key))
+    (check "pool-full-not-queued" (null (cruciverb::cv-pool-wanted pool)))
+    (check "pool-key-junk-theme" (equal (cruciverb::cv-pool-key "no-such-theme" 7) '("lisp" . 9)))
+    (check "pool-key-size" (equal (cruciverb::cv-pool-key "cosmos" 13) '("cosmos" . 11)))
+    ;; a miss is made at once, on a seed of the server's, in the page's range
+    (let ((miss (cruciverb::cv-random-themed-puzzle "cinema" 5 "standard" pool)))
+      (check "pool-miss-made" (<= 1 (getf miss :seed) 899999) (getf miss :seed))
+      (check "pool-miss-rebuilds" (string= (json-of miss) (json-of (themed "cinema" 5 (getf miss :seed) "standard")))))
+    ;; dailies: made once, two days kept
+    (let ((a (cruciverb::cv-daily-bootstrap pool "2026-12-01")))
+      (check "daily-kept" (eq a (cruciverb::cv-daily-bootstrap pool "2026-12-01")))
+      (check "daily-same-grid"
+             (equalp (cruciverb::cv-jget (cruciverb::cv-jget (cruciverb::cv-json-decode a) "dailyThemed") "solution")
+                     (coerce (getf (cruciverb::cv-generate-daily-themed "2026-12-01") :solution) 'list))))
+    (cruciverb::cv-daily-bootstrap pool "2026-12-02")
+    (cruciverb::cv-daily-bootstrap pool "2026-12-03")
+    (check "daily-two-days" (equal (mapcar #'car (cruciverb::cv-pool-dailies pool)) '("2026-12-03" "2026-12-02")))
+    ;; the request the page sends when no seed is typed
+    (let* ((cruciverb::*cv-pool* pool)
+           (got (request "mode" "themed" "theme" "cosmos" "size" 9 "clues" "clever" "random" :true))
+           (again (request "mode" "themed" "theme" "cosmos" "size" 9 "clues" "clever"
+                           "seed" (cruciverb::cv-jget got "seed"))))
+      (check "pool-request-seeded" (integerp (cruciverb::cv-jget got "seed")))
+      (check "pool-request-share-link" (equal got again)))))
+
+(defun test-pool-thread ()
+  ;; the pool's own thread makes what is asked for, then goes
+  (let ((cruciverb::*cv-pool-background?* t)
+        (pool (cruciverb::make-cv-pool))
+        (key '("botany" . 9)))
+    (cruciverb::cv-pool-want! pool key)
+    (cruciverb::cv-pool-want! pool (list :daily "2026-12-04"))
+    (loop repeat 600
+          until (and (null (cruciverb::cv-pool-worker pool)) (null (cruciverb::cv-pool-wanted pool)))
+          do (sleep 0.05))
+    (check "pool-thread-filled" (= (length (ready pool key)) cruciverb::*cv-pool-cap*))
+    (check "pool-thread-daily" (assoc "2026-12-04" (cruciverb::cv-pool-dailies pool) :test #'string=))
+    (check "pool-thread-gone" (null (cruciverb::cv-pool-worker pool)))))
+
 (defun html-text (html)
   "The text a browser reads (textContent) from the first element of HTML."
   (let* ((start (1+ (position #\> html)))
@@ -301,6 +369,8 @@ generator must go on making exactly these.")
     (test-clue-styles)
     (test-custom-theme-mode)
     (test-share-requests)
+    (test-pool)
+    (test-pool-thread)
     (test-server-payload)
     (test-ipuz-export)
     (test-handover-admit)

@@ -874,6 +874,27 @@ Returns (:ok t) or (:ok nil :errors (...))."
       (pair (if clever? (cdr pair) (car pair)))
       (t "Crossword entry"))))
 
+(defun cv-puzzle-with-clue-style (puz clue-style)
+  "Themed puzzle PUZ as cv-generate-themed-puzzle makes it with CLUE-STYLE: the
+same grid and seed, each entry clued in that style."
+  (let ((style (if (string-equal (string (or clue-style "standard")) "clever") "clever" "standard"))
+        (theme (cv-find-theme (getf puz :theme-id))))
+    (if (string= style (getf puz :clue-style))
+        puz
+        (flet ((reclue (entries)
+                 (mapcar (lambda (e)
+                           (let ((clue (cv-clue-for-word (getf e :answer) theme style nil))
+                                 (copy (copy-list e)))
+                             (setf (getf copy :clue)
+                                   (if (getf e :theme) (concatenate 'string "★ " clue) clue))
+                             copy))
+                         entries)))
+          (let ((new (copy-list puz)))
+            (setf (getf new :clue-style) style
+                  (getf new :across) (reclue (getf puz :across))
+                  (getf new :down) (reclue (getf puz :down)))
+            new)))))
+
 (defun cv-assemble-puzzle (mask black cell-num svec assigned &key title subtitle theme-id
                                                                 mode size-label seed clue-style
                                                                 date-str custom-clues custom-words
