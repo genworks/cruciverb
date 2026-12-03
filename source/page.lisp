@@ -1556,10 +1556,33 @@ html, body {
                   (when s3 (setf (ps:chain s3 text-content) (+ "" (current-streak st))))
                   (when m (ps:chain m class-list (add "cv-open")))))
 
+              ;; The address that opens the app afresh, and the query that address needs
+              ;; kept, as [address, query].  The page itself is served at a /sessions/
+              ;; address that lasts only as long as its session, so a link never names
+              ;; it: in a Prompt Lab deployment the entry is /prompt-lab/d/<name> (the page
+              ;; has d=<name> in its query), in a lab preview /prompt-lab/app?session=,
+              ;; and served in-house it is the published /cruciverb.
+              (defun app-entry ()
+                (let ((q (ps:new (-u-r-l-search-params (ps:chain window location search))))
+                      (o (ps:chain window location origin)))
+                  (cond
+                    ((ps:chain q (get "d"))
+                     (let ((d (encode-u-r-i-component (ps:chain q (get "d")))))
+                       (array (+ o "/prompt-lab/d/" d) (+ "d=" d))))
+                    ((ps:chain q (get "session"))
+                     (array (+ o "/prompt-lab/app")
+                            (+ "session=" (encode-u-r-i-component (ps:chain q (get "session"))))))
+                    (t
+                     (array (+ o "/cruciverb")
+                            (if (ps:chain q (get "backend"))
+                                (+ "backend=" (encode-u-r-i-component (ps:chain q (get "backend"))))
+                                ""))))))
+
               (defun build-share-url ()
-                (let* ((base (+ (ps:chain window location origin)
-                                (ps:chain window location pathname)))
-                       (q (+ "?mode=" (encode-u-r-i-component (ps:chain puz mode))
+                (let* ((entry (app-entry))
+                       (base (+ (aref entry 0) "?"
+                                (if (> (ps:chain (aref entry 1) length) 0) (+ (aref entry 1) "&") "")))
+                       (q (+ "mode=" (encode-u-r-i-component (ps:chain puz mode))
                              "&theme=" (encode-u-r-i-component (ps:chain puz theme-id))
                              "&size=" (ps:chain puz size)
                              "&seed=" (ps:chain puz seed)
@@ -1961,8 +1984,7 @@ html, body {
                                                                    (+ "Daily " (ps:chain puz date))
                                                                    (ps:chain puz title)))
                                                           (card (+ "Cruciverb " tag " (" (ps:chain puz size-label) ") " star " " (format-time elapsed) " — "
-                                                                (ps:chain window location origin)
-                                                                (ps:chain window location pathname))))
+                                                                (aref (app-entry) 0))))
                                                      (copy-text card "Result card copied!")))))
                 (ps:chain ($ "cv-solved-ipuz") (add-event-listener "click" (lambda () (download-ipuz))))
                 (ps:chain ($ "cv-solved-another") (add-event-listener
