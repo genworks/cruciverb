@@ -873,7 +873,7 @@ html, body {
   text-underline-offset: 2px;
 }
 
-/* Mobile Responsive NYT App Layout (<= 768px) */
+/* Mobile layout (<= 768px) */
 @media (max-width: 768px) {
   .cv-app { padding-bottom: 176px; overflow-x: hidden; }
   .cv-masthead-inner { padding: 8px 10px; gap: 6px; }
