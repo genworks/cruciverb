@@ -16,7 +16,7 @@
 ;;;   - zero compiler warnings on a cold compile in a fresh package.
 ;;;
 ;;; Usage:
-;;;   (load "/projects/gw/cruciverb/admit.lisp")
+;;;   (load "admit.lisp")                 ; from the checkout's own directory
 ;;;   (cruciverb-admit:check "/tmp/cruciverb-handover.lisp")
 ;;;   => (:ADMITTED T :WARNINGS NIL)
 

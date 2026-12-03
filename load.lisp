@@ -10,7 +10,7 @@
 
 (in-package :gdl-user)
 
-(let ((here (directory-namestring (or *load-truename* "/projects/gw/cruciverb/"))))
+(let ((here (directory-namestring (or *load-truename* *default-pathname-defaults*))))
   (gdl:cl-lite here))
 
 (gwl:publish-gwl-app "/cruciverb" (intern "APP" :cruciverb))
