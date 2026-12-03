@@ -986,6 +986,22 @@ html, body {
                    (:catch (e) nil))
                   out))
 
+              ;; The UTC date string (YYYY-MM-DD) of the day before D, or "".
+              (defun day-before (d)
+                (let ((ms (ps:chain -date (parse (+ d "T00:00:00Z")))))
+                  (if (is-na-n ms)
+                      ""
+                      (ps:chain (ps:new (-date (- ms 86400000))) (to-i-s-o-string) (slice 0 10)))))
+
+              ;; ST's streak while it is alive (its last daily solved today or
+              ;; yesterday, by the server's date), else 0.
+              (defun current-streak (st)
+                (let ((today (and boot (ps:chain boot today)))
+                      (prev (or (ps:chain st last-daily) "")))
+                  (if (or (not today) (= prev today) (= prev (day-before today)))
+                      (or (ps:chain st streak) 0)
+                      0)))
+
               (defun save-stats (st)
                 (ls-set "cv_stats_v1" (ps:chain -j-s-o-n (stringify st))))
 
@@ -1336,10 +1352,19 @@ html, body {
                       (incf (ps:chain st solved))
                       (when gold (incf (ps:chain st gold)))
                       (when (and (= (ps:chain puz mode) "daily")
-                                 (> (ps:chain puz date length) 0)
-                                 (/= (ps:chain st last-daily) (ps:chain puz date)))
-                        (setf (ps:chain st last-daily) (ps:chain puz date))
-                        (incf (ps:chain st streak)))
+                                 (> (ps:chain puz date length) 0))
+                        ;; The streak counts consecutive UTC days: the day after the
+                        ;; last daily solved adds one, a later day starts again at one,
+                        ;; the same day or an older daily solved late leaves it be.
+                        (let ((prev (or (ps:chain st last-daily) ""))
+                              (d (ps:chain puz date)))
+                          (cond
+                            ((= prev (day-before d))
+                             (incf (ps:chain st streak))
+                             (setf (ps:chain st last-daily) d))
+                            ((or (= prev "") (> d prev))
+                             (setf (ps:chain st streak) 1
+                                   (ps:chain st last-daily) d)))))
                       (save-stats st))
                     (save-progress)
                     (play-chime)
@@ -1520,7 +1545,7 @@ html, body {
                                  (+ (ps:chain puz title) " · " (ps:chain puz size-label))))
                   (when s1 (setf (ps:chain s1 text-content) (+ "" (ps:chain st solved))))
                   (when s2 (setf (ps:chain s2 text-content) (+ "" (ps:chain st gold))))
-                  (when s3 (setf (ps:chain s3 text-content) (+ "" (ps:chain st streak))))
+                  (when s3 (setf (ps:chain s3 text-content) (+ "" (current-streak st))))
                   (when m (ps:chain m class-list (add "cv-open")))))
 
               (defun build-share-url ()
