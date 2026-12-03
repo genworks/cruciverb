@@ -1564,6 +1564,15 @@ html, body {
                              "&size=" (ps:chain puz size)
                              "&seed=" (ps:chain puz seed)
                              "&clues=" (encode-u-r-i-component (ps:chain puz clue-style)))))
+                  ;; a daily names its day, so the link opens that day's puzzle
+                  (when (and (ps:chain puz date) (> (ps:chain puz date length) 0))
+                    (setf q (+ q "&date=" (encode-u-r-i-component (ps:chain puz date)))))
+                  ;; a custom puzzle carries the words (and clues) it was woven from
+                  (when (and (= (ps:chain puz mode) "custom") (ps:chain puz words))
+                    (dotimes (i (ps:chain puz words length))
+                      (let ((w (aref (ps:chain puz words) i)))
+                        (setf q (+ q "&w" (+ i 1) "=" (encode-u-r-i-component (ps:chain w word))
+                                   "&c" (+ i 1) "=" (encode-u-r-i-component (ps:chain w clue)))))))
                   (+ base q)))
 
               (defun copy-text (txt ok-msg)
@@ -1986,10 +1995,28 @@ html, body {
                            (qt (ps:chain sp (get "theme")))
                            (qs (ps:chain sp (get "size")))
                            (qsd (ps:chain sp (get "seed")))
-                           (qc (ps:chain sp (get "clues"))))
+                           (qc (ps:chain sp (get "clues")))
+                           (qd (ps:chain sp (get "date")))
+                           (qw (array)))
+                       (dotimes (i 3)
+                         (let ((w (ps:chain sp (get (+ "w" (+ i 1))))))
+                           (when (and w (> (ps:chain w length) 0))
+                             (ps:chain qw (push (ps:create :word w
+                                                           :clue (or (ps:chain sp (get (+ "c" (+ i 1)))) "")))))))
                        (cond
-                         ((and (= qm "daily") (= qs "5"))
-                          (load-puzzle (ps:chain boot daily-mini)))
+                         ((and (= qm "daily") (or (not qd) (= qd (ps:chain boot today))))
+                          (when (= qs "5")
+                            (load-puzzle (ps:chain boot daily-mini))))
+                         ((= qm "daily")
+                          (request-generate (ps:create :mode "daily"
+                                                       :size (if qs (parse-int qs 10) 9)
+                                                       :date qd)))
+                         ((and (= qm "custom") (> (ps:chain qw length) 0))
+                          (request-generate (ps:create :mode "custom"
+                                                       :size (if qs (parse-int qs 10) 9)
+                                                       :seed (if qsd (parse-int qsd 10) 42)
+                                                       :clues (or qc "standard")
+                                                       :words qw)))
                          ((or qt qsd)
                           (request-generate (ps:create :mode (or qm "themed")
                                                        :theme (or qt "lisp")

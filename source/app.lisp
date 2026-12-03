@@ -56,9 +56,11 @@
                                     collect (cons w (if (stringp cl) cl "")))))
                 (cv-generate-custom-puzzle pairs :size size :seed seed :clue-style clues)))
              ((string= mode "daily")
-              (if (<= size 5)
-                  (cv-generate-daily-mini)
-                  (cv-generate-daily-themed)))
+              ;; a share link names its day; a missing, malformed or future one is today
+              (let ((date (cv-daily-date (cv-jget req "date"))))
+                (if (<= size 5)
+                    (cv-generate-daily-mini date)
+                    (cv-generate-daily-themed date))))
              (t
               (cv-generate-themed-puzzle :theme-id theme :size size :seed seed
                                          :clue-style clues :mode "themed")))))

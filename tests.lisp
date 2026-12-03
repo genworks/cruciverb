@@ -99,6 +99,47 @@ Generous on purpose: the suite runs on shared CI runners.")
     (check "custom-fallback-valid" (getf (cruciverb::cv-validate-puzzle p-bad) :ok))
     (check "custom-fallback-notice" (plusp (length (getf p-bad :notice))))))
 
+(defun request (&rest pairs)
+  "A generation request as the page sends it, answered as the page receives it."
+  (cruciverb::cv-json-decode
+   (cruciverb::cv-handle-generate-request (cruciverb::cv-json-encode (cons :obj pairs)))))
+
+(defun test-share-requests ()
+  ;; a daily's share link names its day, and that day's puzzle comes back
+  (let* ((day "2026-11-30")
+         (mini (request "mode" "daily" "size" 5 "date" day))
+         (themed (request "mode" "daily" "size" 9 "date" day))
+         (future (request "mode" "daily" "size" 5 "date" "2999-01-01"))
+         (junk (request "mode" "daily" "size" 5 "date" "</span><b>")))
+    (check "share-daily-mini-date" (string= (cruciverb::cv-jget mini "date") day))
+    (check "share-daily-mini-same-grid"
+           (equalp (cruciverb::cv-jget mini "solution")
+                   (coerce (getf (cruciverb::cv-generate-daily-mini day) :solution) 'list)))
+    (check "share-daily-themed-date" (string= (cruciverb::cv-jget themed "date") day))
+    (check "share-daily-future-is-today"
+           (string= (cruciverb::cv-jget future "date") (cruciverb::cv-utc-date-string)))
+    (check "share-daily-junk-is-today"
+           (string= (cruciverb::cv-jget junk "date") (cruciverb::cv-utc-date-string))))
+  ;; a custom puzzle carries its words, and they weave the same grid again
+  (let* ((orig (request "mode" "custom" "size" 9 "seed" 314 "clues" "standard"
+                         "words" (list :arr
+                                       (list :obj "word" "DETROIT" "clue" "Motor City")
+                                       (list :obj "word" "HURON" "clue" ""))))
+         (words (cruciverb::cv-jget orig "words"))
+         (again (request "mode" "custom" "size" (cruciverb::cv-jget orig "size")
+                         "seed" (cruciverb::cv-jget orig "seed") "clues" "standard"
+                         "words" (cons :arr (mapcar (lambda (w)
+                                                      (list :obj "word" (cruciverb::cv-jget w "word")
+                                                            "clue" (cruciverb::cv-jget w "clue")))
+                                                    words)))))
+    (check "share-custom-has-words" (= (length words) 2) words)
+    (check "share-custom-word-order"
+           (equal (mapcar (lambda (w) (cruciverb::cv-jget w "word")) words) '("DETROIT" "HURON")))
+    (check "share-custom-same-grid"
+           (equalp (cruciverb::cv-jget orig "solution") (cruciverb::cv-jget again "solution")))
+    (check "share-custom-same-clues"
+           (equalp (cruciverb::cv-jget orig "across") (cruciverb::cv-jget again "across")))))
+
 (defun test-ipuz-export ()
   (let* ((puz (cruciverb::cv-generate-themed-puzzle :theme-id "cosmos" :size 9 :seed 123))
          (ipuz-str (cruciverb::cv-puzzle-to-ipuz puz))
@@ -149,6 +190,7 @@ Generous on purpose: the suite runs on shared CI runners.")
     (test-daily-determinism)
     (test-clue-styles)
     (test-custom-theme-mode)
+    (test-share-requests)
     (test-ipuz-export)
     (test-handover-admit)
     (test-live-http)

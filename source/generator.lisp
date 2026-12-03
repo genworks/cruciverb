@@ -212,6 +212,20 @@
     (declare (ignore sec min hr))
     (format nil "~4,'0d-~2,'0d-~2,'0d" yr mon day)))
 
+(defun cv-daily-date (raw)
+  "RAW when it is a YYYY-MM-DD date no later than today (UTC), else today's date."
+  (let ((today (cv-utc-date-string)))
+    (if (and (stringp raw)
+             (= (length raw) 10)
+             (char= (char raw 4) #\-)
+             (char= (char raw 7) #\-)
+             (every (lambda (i) (digit-char-p (char raw i))) '(0 1 2 3 5 6 8 9))
+             (<= 1 (parse-integer raw :start 5 :end 7) 12)
+             (<= 1 (parse-integer raw :start 8 :end 10) 31)
+             (string<= raw today))
+        raw
+        today)))
+
 (defun cv-daily-theme-for-date (date-str)
   (let* ((h (cv-hash-string (concatenate 'string "cruciverb-theme-" date-str)))
          (idx (mod h (length *cv-themes*))))
@@ -838,7 +852,7 @@ Returns (:ok t) or (:ok nil :errors (...))."
 (defun cv-assemble-puzzle (mask black cell-num svec assigned &key title subtitle theme-id
                                                                 mode size-label seed clue-style
                                                                 date-str custom-clues custom-words
-                                                                notice)
+                                                                notice words)
   (declare (ignore black))
   (let* ((n (getf mask :size))
          (sol (make-array n))
@@ -893,7 +907,10 @@ Returns (:ok t) or (:ok nil :errors (...))."
                      :shaded (nreverse shaded)
                      :across across
                      :down down
-                     :notice (or notice ""))))
+                     :notice (or notice "")
+                     ;; a custom puzzle's (word . clue) request, in order, so a share
+                     ;; link can weave the same grid again
+                     :words words)))
       puz)))
 
 (defun cv-theme-words-by-length (theme)
@@ -1078,7 +1095,9 @@ Returns (:ok t) or (:ok nil :errors (...))."
                                         :theme-id "custom" :mode "custom"
                                         :seed seed :clue-style clue-style
                                         :custom-clues custom-clues :custom-words wlist
-                                        :notice msg)))
+                                        :notice msg
+                                        :words (mapcar (lambda (w) (assoc w custom-clues :test #'string=))
+                                                       cleaned))))
                              (when (getf (cv-validate-puzzle puz) :ok)
                                (return-from try-words puz))))))))))))
         (or (try-words cleaned)
@@ -1126,6 +1145,10 @@ Returns (:ok t) or (:ok nil :errors (...))."
           "clueStyle" (getf puz :clue-style)
           "date" (getf puz :date)
           "notice" (getf puz :notice)
+          "words" (if (getf puz :words)
+                      (cons :arr (mapcar (lambda (wc) (list :obj "word" (car wc) "clue" (cdr wc)))
+                                         (getf puz :words)))
+                      :empty-array)
           "solution" (cons :arr (loop for r below n collect (aref sol r)))
           "numbers" (cons :arr (loop for r below n
                                       collect (cons :arr (coerce (aref nums r) 'list))))
