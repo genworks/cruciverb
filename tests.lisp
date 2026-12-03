@@ -140,6 +140,35 @@ Generous on purpose: the suite runs on shared CI runners.")
     (check "share-custom-same-clues"
            (equalp (cruciverb::cv-jget orig "across") (cruciverb::cv-jget again "across")))))
 
+(defun html-text (html)
+  "The text a browser reads (textContent) from the first element of HTML."
+  (let* ((start (1+ (position #\> html)))
+         (end (search "</" html :start2 start))
+         (raw (subseq html start end)))
+    (with-output-to-string (out)
+      (loop with i = 0
+            while (< i (length raw))
+            do (let ((hit (find-if (lambda (e) (and (<= (+ i (length (car e))) (length raw))
+                                                    (string= (car e) raw :start2 i :end2 (+ i (length (car e))))))
+                                   '(("&amp;" . #\&) ("&lt;" . #\<) ("&gt;" . #\>)
+                                     ("&quot;" . #\") ("&#39;" . #\')))))
+                 (if hit
+                     (progn (write-char (cdr hit) out) (incf i (length (car hit))))
+                     (progn (write-char (char raw i) out) (incf i))))))))
+
+(defun test-server-payload ()
+  ;; the puzzle the server hands the page sits in an element's text: escaped there,
+  ;; and read back by the page (textContent, then JSON.parse) exactly as written
+  (let* ((app (gdl:make-object (find-symbol "APP" :cruciverb)))
+         (json (cruciverb::cv-puzzle-to-json
+                (cruciverb::cv-generate-custom-puzzle
+                 '(("ORBIT" . "A \"loop\" & <b>bold</b> 'one'")) :size 9 :seed 7))))
+    (gdl:the-object app (set-slot! :payload-json json))
+    (let ((html (gdl:the-object app payload-html)))
+      (check "payload-no-raw-markup" (not (search "<b>" html)))
+      (check "payload-reads-back" (string= (html-text html) json))
+      (check "payload-parses" (listp (cruciverb::cv-json-decode (html-text html)))))))
+
 (defun test-ipuz-export ()
   (let* ((puz (cruciverb::cv-generate-themed-puzzle :theme-id "cosmos" :size 9 :seed 123))
          (ipuz-str (cruciverb::cv-puzzle-to-ipuz puz))
@@ -191,6 +220,7 @@ Generous on purpose: the suite runs on shared CI runners.")
     (test-clue-styles)
     (test-custom-theme-mode)
     (test-share-requests)
+    (test-server-payload)
     (test-ipuz-export)
     (test-handover-admit)
     (test-live-http)
