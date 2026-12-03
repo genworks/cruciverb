@@ -1597,8 +1597,13 @@ html, body {
                       paused false
                       solved false
                       used-assist false
+                      autocheck false
                       elapsed 0
                       cur-dir "across")
+                ;; Autocheck is an assist: a fresh puzzle starts without it, as it
+                ;; starts without used-assist, so the Gold Star stays earnable.
+                (let ((mk ($ "cv-auto-mark")))
+                  (when mk (setf (ps:chain mk text-content) "OFF")))
                 (let ((n (ps:chain puz size)))
                   (setf grid (array)
                         pencil-map (array)
