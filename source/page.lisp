@@ -1960,7 +1960,9 @@ html, body {
                                                           (tag (if (> (ps:chain puz date length) 0)
                                                                    (+ "Daily " (ps:chain puz date))
                                                                    (ps:chain puz title)))
-                                                          (card (+ "Cruciverb " tag " (" (ps:chain puz size-label) ") " star " " (format-time elapsed) " — crossword.gen.works")))
+                                                          (card (+ "Cruciverb " tag " (" (ps:chain puz size-label) ") " star " " (format-time elapsed) " — "
+                                                                (ps:chain window location origin)
+                                                                (ps:chain window location pathname))))
                                                      (copy-text card "Result card copied!")))))
                 (ps:chain ($ "cv-solved-ipuz") (add-event-listener "click" (lambda () (download-ipuz))))
                 (ps:chain ($ "cv-solved-another") (add-event-listener
