@@ -11,6 +11,10 @@
 
 (in-package :cruciverb)
 
+(defparameter *cv-favicon-data-uri*
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231c1917'/%3E%3Crect x='4' y='4' width='16' height='16' rx='2' fill='%23fbf8f1'/%3E%3Crect x='24' y='4' width='16' height='16' rx='2' fill='%23fbf8f1'/%3E%3Crect x='4' y='24' width='16' height='16' rx='2' fill='%23fbf8f1'/%3E%3Crect x='24' y='24' width='16' height='16' rx='2' fill='%23f2c94c'/%3E%3Cpath fill='%231c1917' d='M32 26.5L33.6 30.4L37.5 32L33.6 33.6L32 37.5L30.4 33.6L26.5 32L30.4 30.4Z'/%3E%3Crect x='44' y='24' width='16' height='16' rx='2' fill='%23fbf8f1'/%3E%3Crect x='24' y='44' width='16' height='16' rx='2' fill='%23fbf8f1'/%3E%3Crect x='44' y='44' width='16' height='16' rx='2' fill='%23fbf8f1'/%3E%3C/svg%3E"
+  "Inline SVG favicon data URI for Cruciverb.")
+
 (defun cv-html-esc (s)
   (with-output-to-string (out)
     (loop for ch across (or s "")
