@@ -192,6 +192,8 @@ puzzles of the picker's first choice, made after the reply."
 (define-object app (datastar-mixin prompt-lab:web-app)
   :input-slots
   ((title "Cruciverb — Themed Crossword Puzzles")
+   (favicon-type "image/svg+xml")
+   (favicon-path *cv-favicon-data-uri*)
    (objects nil))
   :computed-slots
   ((use-x-ite? nil)
