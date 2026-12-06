@@ -80,19 +80,9 @@
                (error "the page (~a characters) has no ~s" (length body) mark)))
            t)))
 
-(defparameter *handover* "/tmp/cruciverb-handover.lisp")
-
-(step! "the handover: made and admitted"
-       (lambda ()
-         (load (merge-pathnames "build/handover.lisp" *cruciverb-dir*))
-         (uiop:symbol-call :cruciverb-build :write-handover *handover* :root *cruciverb-dir*
-                           :commit (or (uiop:getenv "CI_COMMIT_SHA") "local"))
-         (load (merge-pathnames "admit.lisp" *cruciverb-dir*))
-         (let ((r (uiop:symbol-call :cruciverb-admit :check *handover*)))
-           (format t "~&      ~s~%" r)
-           (unless (and (getf r :admitted) (null (getf r :warnings)))
-             (error "not admitted cleanly: ~s" r))
-           t)))
+;; The Prompt Lab handover file (build/handover.lisp, admit.lisp) is no
+;; longer made here: nothing deploys it since Crossword moved to the Games
+;; Room.  It can still be made and checked by hand.
 
 (step! "the test suite"
        (lambda ()
